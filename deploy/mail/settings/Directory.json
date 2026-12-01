@@ -7,7 +7,7 @@
       "claimUsername": "preferred_username",
       "description": "Keycloak (brockcsc realm)",
       "id": "jabarvhqaaqa",
-      "issuerUrl": "https://129.153.49.190/realms/brockcsc",
+      "issuerUrl": "https://40.233.88.57/realms/brockcsc",
       "memberTenantId": null,
       "requireAudience": "stalwart",
       "requireScopes": {
