@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static analysis of the shell scripts under deploy/ and komodo/.
+# Static analysis of the shell scripts under deploy/ and test/shell/.
 # Starts at severity "warning" so it passes today; tighten later.
 set -Eeuo pipefail
 
@@ -13,7 +13,7 @@ fi
 
 files=()
 while IFS= read -r f; do files+=("$f"); done \
-  < <(find deploy komodo .github/scripts test/shell -name '*.sh' -type f | sort)
+  < <(find deploy test/shell -name '*.sh' -type f | sort)
 
 echo "shellcheck $(shellcheck --version | awk '/^version:/{print $2}') over ${#files[@]} files"
 shellcheck -x --source-path=SCRIPTDIR --severity=warning "${files[@]}"

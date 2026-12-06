@@ -92,29 +92,22 @@ jobs:
     steps:
       - id: ctx
         env:
-          VPS_HOST: ${{ vars.VPS_HOST }}
           GITHUB_REF_FULL: ${{ github.ref }}
-          GITHUB_REF_SHORT: ${{ github.ref_name }}
         run: |
-          if [[ -z "$VPS_HOST" ]]; then
-            echo "::error::Repository variable VPS_HOST is not set."
-            exit 1
-          fi
+          # Any other branch only builds and scans the image. There are no per-branch previews.
           if [[ "$GITHUB_REF_FULL" == refs/tags/* ]]; then
             echo "env_name=production" >> "$GITHUB_OUTPUT"
             echo "url=https://brockcsc.ca" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_REF_FULL" == "refs/heads/main" ]]; then
             echo "env_name=uat" >> "$GITHUB_OUTPUT"
-            echo "url=https://uat.$VPS_HOST" >> "$GITHUB_OUTPUT"
+            echo "url=https://uat.40-233-88-57.sslip.io" >> "$GITHUB_OUTPUT"
           else
-            SLUG=$(echo "$GITHUB_REF_SHORT" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40)
-            echo "env_name=dev" >> "$GITHUB_OUTPUT"
-            echo "url=https://$SLUG.$VPS_HOST" >> "$GITHUB_OUTPUT"
+            echo "env_name=none" >> "$GITHUB_OUTPUT"
           fi
 
   # uat and production run on the k3s platform. The portal (AlaqmarG/platform policy/policy.yaml)
   # lets this repository change one image each: main in environment uat -> tor/brockcsc/website-uat,
-  # a v* tag in environment production -> tor/brockcsc/website. Previews stay on Komodo.
+  # a v* tag in environment production -> tor/brockcsc/website.
   deploy-portal:
     name: Portal Deploy (${{ needs.resolve-target.outputs.env_name }})
     needs: [build-image, resolve-target]
@@ -147,51 +140,3 @@ jobs:
             case $code in 2*) exit 0;; 000|502|503|504) continue;; *) exit 1;; esac
           done
           exit 1
-
-  deploy-stack:
-    name: Komodo Stack Deploy
-    needs: [build-image, resolve-target]
-    if: needs.resolve-target.outputs.env_name == 'dev'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    environment:
-      name: ${{ needs.resolve-target.outputs.env_name }}
-      url: ${{ needs.resolve-target.outputs.url }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - id: deploy-context
-        run: node komodo/deploy-context.mjs
-        env:
-          REF: ${{ github.ref }}
-          VPS_HOST: ${{ vars.VPS_HOST }}
-          IMAGE: ${{ env.IMAGE }}:${{ github.sha }}
-
-      - name: Ensure and Deploy Stack
-        env:
-          KOMODO_HOST: ${{ vars.KOMODO_HOST }}
-          KOMODO_API_KEY: ${{ secrets.KOMODO_DEPLOY_API_KEY }}
-          KOMODO_API_SECRET: ${{ secrets.KOMODO_DEPLOY_API_SECRET }}
-          STACK_NAME: ${{ steps.deploy-context.outputs.stack-name }}
-          KOMODO_SERVER: ${{ vars.KOMODO_SERVER }}
-          BRANCH: ${{ steps.deploy-context.outputs.branch }}
-          ENVIRONMENT: ${{ steps.deploy-context.outputs.environment }}
-        run: |
-          source .github/scripts/komodo.sh
-
-          config=$(jq -n --arg branch "$BRANCH" --arg environment "$ENVIRONMENT" '{
-            server: env.KOMODO_SERVER,
-            repo: "BrockCSC/website",
-            branch: $branch,
-            git_provider: "github.com",
-            file_paths: ["deploy/docker-compose.yml"],
-            auto_pull: true,
-            destroy_before_deploy: false,
-            webhook_enabled: false,
-            environment: $environment
-          }')
-
-          komodo_ensure_and_deploy_stack "$STACK_NAME" "$config" 60

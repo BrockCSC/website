@@ -51,8 +51,8 @@ Docker volume keeps the data.
 Auth is a direct password grant against the shared Keycloak `brockcsc` realm (`KEYCLOAK_ISSUER`).
 Two separate asks:
 
-1. **`KEYCLOAK_CLIENT_SECRET`** for the `brockcsc-web` client, from a club admin or the Komodo stack
-   config. Never commit it — `.env.local` is gitignored, keep it that way.
+1. **`KEYCLOAK_CLIENT_SECRET`** for the `brockcsc-web` client, from a club admin (it is a sealed secret
+   of the app spec in `AlaqmarG/platform`). Never commit it — `.env.local` is gitignored, keep it that way.
 2. **A realm role on your user.** Without one, `POST /api/auth/login` returns 403 and you get no
    session cookie at all. This catches people out.
 
@@ -88,14 +88,14 @@ Outside production, identity changes are **rehearsed, not written**: `ownsIdenti
 
 ## Architecture
 
-One Next.js 16 App Router app, no separate backend. It runs as a container on one VPS behind Traefik,
-deployed by Komodo.
+One Next.js 16 App Router app, no separate backend. It runs as a container on the k3s platform behind
+Traefik, deployed through the platform portal.
 
 <img src="public/readme/arch-system.svg" alt="Traefik routes the browser to the Next.js container, on a private Docker network with Postgres and Stalwart. Keycloak issues tokens and answers role checks; Stalwart relays outbound mail through OCI Email Delivery" width="850" />
 
 ### What lives where
 
-<img src="public/readme/arch-tree.svg" alt="Repository structure: app, components, lib (auth, db, events, execs, mail, api), drizzle, deploy, komodo, scripts, data, the GitHub workflows and middleware.ts" width="850" />
+<img src="public/readme/arch-tree.svg" alt="Repository structure: app, components, lib (auth, db, events, execs, mail, api), drizzle, deploy, test, scripts, data, the GitHub workflows and middleware.ts" width="850" />
 
 **Host split.** `middleware.ts` gives the portal its own hostname. With `ADMIN_SUBDOMAIN` set, that
 host rewrites `/` to `/admin` and 308s public paths to `PUBLIC_SUBDOMAIN`; the public host 308s
@@ -122,35 +122,35 @@ the server's timezone.
 
 Documented in `.env.example` (production shape) and `.env.local.example` (the local subset).
 
-| Variable                               | Required    | Default                        | Notes                                                                                                                           |
-| -------------------------------------- | ----------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                         | yes         | —                              | Postgres connection string                                                                                                      |
-| `DB_SCHEMA`                            | no          | `public`                       | Schema per environment. Must match `^[a-z0-9_]+$`. Only `prod` makes identity changes real                                      |
-| `KEYCLOAK_ISSUER`                      | yes         | —                              | Realm issuer URL                                                                                                                |
-| `KEYCLOAK_CLIENT_ID`                   | yes         | `brockcsc-web` in examples     | Login client                                                                                                                    |
-| `KEYCLOAK_CLIENT_SECRET`               | yes         | —                              | **Secret.** The one value you cannot make up locally                                                                            |
-| `ADMIN_ROLE`                           | no          | `executive`                    | Realm role required to reach the portal                                                                                         |
-| `ALUMNI_ROLE`                          | no          | `alumni`                       | Past execs: own profile only                                                                                                    |
-| `APPROVER_ROLE`                        | no          | `brockcsc-approver`            | Bundled into the `co-president` composite role                                                                                  |
-| `MAIL_ADMIN_ROLE`                      | no          | `brockcsc-mail-admin`          | Reads every mailbox and manages aliases. Bundled into `co-president`                                                            |
-| `SUPERUSER_ROLE`                       | no          | `owner`                        | Passes every role check                                                                                                         |
-| `KEYCLOAK_ADMIN_CLIENT_ID` / `_SECRET` | for sign-up | falls back to the login client | **Secret.** Service account with `manage-users` + `view-realm`                                                                  |
-| `SESSION_JWT_SECRET`                   | yes         | —                              | **Secret.** Signs our own session cookie, not the Keycloak token                                                                |
-| `INVITE_CODE_SECRET`                   | yes         | —                              | **Secret.** Seeds the rotating sign-up invite code; changing it invalidates codes handed out                                    |
-| `MAIL_DOMAIN`                          | no          | `brockcsc.ca`                  | Mailbox domain                                                                                                                  |
-| `STALWART_URL`                         | for mail    | —                              | Stalwart on the internal Docker network; its admin API is never exposed publicly                                                |
-| `STALWART_ADMIN_USER` / `_SECRET`      | for mail    | —                              | **Secret.** Basic auth for the provisioning client only                                                                         |
-| `OCI_COMPARTMENT_OCID`                 | for mail    | —                              | **Secret.** OCI Email Delivery approved senders, via instance principal auth (no keys)                                          |
-| `PROTECTED_MAIL_USERS`                 | no          | `alaqmargandhi`                | Comma-separated accounts that can never be deprovisioned or rate-limited                                                        |
-| `MAIL_DAILY_LIMIT`                     | no          | `50`                           | Outbound messages per user per day (ceiling 500)                                                                                |
-| `MAIL_SITE_URL`                        | no          | `https://brockcsc.ca`          | Link target in the mail signature                                                                                               |
-| `ADMIN_MAIL_GROUP`                     | no          | `admin`                        | Stalwart group kept in sync with the current co-presidents                                                                      |
-| `CO_PRESIDENTS_LIST`                   | no          | `co-presidents`                | Mailing list of the co-presidents: catch-all target, and where a retired mailbox forwards for 30 days                           |
-| `ADMIN_SUBDOMAIN` / `PUBLIC_SUBDOMAIN` | prod only   | unset                          | Enables the middleware host split                                                                                               |
-| `UPLOAD_DIR`                           | prod only   | —                              | `/data/uploads` in the container, on the `brockcsc-uploads` volume                                                              |
-| `DOCUMENTS_DIR`                        | prod only   | `/data/documents`              | Bank/legal document library storage, never the `UPLOAD_DIR` volume; a fresh, per-Stack volume — see `deploy/docker-compose.yml` |
-| `TRUSTED_PROXY_HOPS`                   | no          | `0`                            | Proxies between the edge and the app, so the rate limiter keys on the client's `X-Forwarded-For` entry. `1` on k3s              |
-| `PORT`                                 | no          | `3000`                         | Set by the Dockerfile                                                                                                           |
+| Variable                               | Required    | Default                        | Notes                                                                                                              |
+| -------------------------------------- | ----------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                         | yes         | —                              | Postgres connection string                                                                                         |
+| `DB_SCHEMA`                            | no          | `public`                       | Schema per environment. Must match `^[a-z0-9_]+$`. Only `prod` makes identity changes real                         |
+| `KEYCLOAK_ISSUER`                      | yes         | —                              | Realm issuer URL                                                                                                   |
+| `KEYCLOAK_CLIENT_ID`                   | yes         | `brockcsc-web` in examples     | Login client                                                                                                       |
+| `KEYCLOAK_CLIENT_SECRET`               | yes         | —                              | **Secret.** The one value you cannot make up locally                                                               |
+| `ADMIN_ROLE`                           | no          | `executive`                    | Realm role required to reach the portal                                                                            |
+| `ALUMNI_ROLE`                          | no          | `alumni`                       | Past execs: own profile only                                                                                       |
+| `APPROVER_ROLE`                        | no          | `brockcsc-approver`            | Bundled into the `co-president` composite role                                                                     |
+| `MAIL_ADMIN_ROLE`                      | no          | `brockcsc-mail-admin`          | Reads every mailbox and manages aliases. Bundled into `co-president`                                               |
+| `SUPERUSER_ROLE`                       | no          | `owner`                        | Passes every role check                                                                                            |
+| `KEYCLOAK_ADMIN_CLIENT_ID` / `_SECRET` | for sign-up | falls back to the login client | **Secret.** Service account with `manage-users` + `view-realm`                                                     |
+| `SESSION_JWT_SECRET`                   | yes         | —                              | **Secret.** Signs our own session cookie, not the Keycloak token                                                   |
+| `INVITE_CODE_SECRET`                   | yes         | —                              | **Secret.** Seeds the rotating sign-up invite code; changing it invalidates codes handed out                       |
+| `MAIL_DOMAIN`                          | no          | `brockcsc.ca`                  | Mailbox domain                                                                                                     |
+| `STALWART_URL`                         | for mail    | —                              | Stalwart on the internal Docker network; its admin API is never exposed publicly                                   |
+| `STALWART_ADMIN_USER` / `_SECRET`      | for mail    | —                              | **Secret.** Basic auth for the provisioning client only                                                            |
+| `OCI_COMPARTMENT_OCID`                 | for mail    | —                              | **Secret.** OCI Email Delivery approved senders, via instance principal auth (no keys)                             |
+| `PROTECTED_MAIL_USERS`                 | no          | `alaqmargandhi`                | Comma-separated accounts that can never be deprovisioned or rate-limited                                           |
+| `MAIL_DAILY_LIMIT`                     | no          | `50`                           | Outbound messages per user per day (ceiling 500)                                                                   |
+| `MAIL_SITE_URL`                        | no          | `https://brockcsc.ca`          | Link target in the mail signature                                                                                  |
+| `ADMIN_MAIL_GROUP`                     | no          | `admin`                        | Stalwart group kept in sync with the current co-presidents                                                         |
+| `CO_PRESIDENTS_LIST`                   | no          | `co-presidents`                | Mailing list of the co-presidents: catch-all target, and where a retired mailbox forwards for 30 days              |
+| `ADMIN_SUBDOMAIN` / `PUBLIC_SUBDOMAIN` | prod only   | unset                          | Enables the middleware host split                                                                                  |
+| `UPLOAD_DIR`                           | prod only   | —                              | `/data/uploads` in the container, on the `brockcsc-uploads` volume                                                 |
+| `DOCUMENTS_DIR`                        | prod only   | `/data/documents`              | Bank/legal document library storage, never the `UPLOAD_DIR` volume; its own volume in the app spec                 |
+| `TRUSTED_PROXY_HOPS`                   | no          | `0`                            | Proxies between the edge and the app, so the rate limiter keys on the client's `X-Forwarded-For` entry. `1` on k3s |
+| `PORT`                                 | no          | `3000`                         | Set by the Dockerfile                                                                                              |
 
 `MAIL_DAILY_LIMIT`, `MAIL_SITE_URL` and `ADMIN_MAIL_GROUP` are read by the code
 but are not in `.env.example` — they run on their defaults. Add them there to override one.
@@ -168,8 +168,8 @@ container start: the `Dockerfile` `CMD` runs `migrate.mjs`, then `sync-from-prod
 server. Never hand-edit a migration that has already shipped.
 
 `sync-from-prod.mjs` truncates `events`, `execs` and `signups` in the current schema and re-copies
-them from `prod` on every deploy, unless `DB_SCHEMA` is `prod` or no `prod` schema exists. So preview
-and uat data is temporary — and what you write to prod is not.
+them from `prod` on every deploy, unless `DB_SCHEMA` is `prod` or no `prod` schema exists. So uat
+data is temporary — and what you write to prod is not.
 
 ## Mail
 
@@ -202,9 +202,10 @@ Send limits (`lib/mail/limit.ts`) count the Sent mailbox since local midnight vi
 refuse outright or warn about. Traefik already holds a Let's Encrypt wildcard for `*.brockcsc.ca`
 (Cloudflare DNS-01, stored under `le-dns` in `acme-dns.json`), so `deploy/mail/refresh-cert.sh` copies
 it into Stalwart through `x:Certificate/set` and restarts the container when the expiry changes. It is
-idempotent, so run it as often as you like. Install it on the VPS beside `drop-db.sh` and give it a
-daily timer - nothing runs it automatically from this repo, and the certificate goes stale roughly
-every sixty days without it.
+idempotent, so run it as often as you like. The host runs it from a daily timer
+(`brockcsc-mail-cert.timer`; the k3s version is `hosts/tor/mail-cert/refresh-cert-k3s.sh` in
+`AlaqmarG/platform`). Nothing in this repo runs it, and the certificate goes stale roughly every
+sixty days without it.
 
 **External-sender warning.** The webmail badges a message when its sender's domain isn't
 `brockcsc.ca`, but that's only the site's own UI - a member reading the same mailbox through
@@ -229,67 +230,46 @@ and Thunderbird find the servers through `autodiscover.brockcsc.ca` and `autocon
 for clients that only look there. IMAP is `mail.brockcsc.ca:993` and submission `:465`, both SSL,
 username being the full address.
 
-The mail stack (`deploy/mail/docker-compose.yml`) has its own workflow, so website commits never
-bounce IMAP.
+Stalwart runs on the k3s platform (`infra/tor/mail` in `AlaqmarG/platform`, applied by Flux), so
+website commits never bounce IMAP. `deploy/mail/settings/` is the exported, non-secret Stalwart
+config (`deploy/mail/export-settings.sh`); nothing deploys from it.
 
 ## Deploys
 
-Self-hosted, orchestrated by [Komodo](https://komo.do) through the reusable actions in
-[`BrockCSC/komodo-deploy`](https://github.com/BrockCSC/komodo-deploy).
+**The servers do not build anything.** GitHub Actions builds the image and pushes it to
+`ghcr.io/brockcsc/brockcsc-ca:<commit-sha>`; the cluster pulls it by digest.
 
-**The VPS does not build anything.** GitHub Actions builds the image and pushes it to
-`ghcr.io/brockcsc/brockcsc-ca:<commit-sha>`; the VPS pulls that tag and runs it. Actions minutes are
-free and unlimited on a public repo, VPS cores are not — and a preview deploy no longer competes with
-production for them.
-
-<img src="public/readme/arch-deploy.svg" alt="Deploy pipeline: a push or tag builds the image on GitHub Actions and pushes it to GHCR; deploy-context reads the ref; the job waits on its GitHub Environment before Komodo pulls the image and deploys the Stack. A tag lands on production, main on uat, any other branch on its own preview" width="850" />
-
-| Workflow                                                    | Trigger                                             | What it does                                                                                   |
-| ----------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `.github/workflows/ci.yml` — **Continuous Integration**     | every pull request, push to `main`, tags `v*`       | lint + typecheck + `format:check`, `npm audit`, dependency review — the merge gate             |
-| `.github/workflows/deploy.yml` — **Build & Deploy**         | push to any branch, tags `v*`                       | builds, pushes and scans the image; deploys uat/production via the portal, previews via Komodo |
-| `.github/workflows/deploy-mail.yml` — **Deploy Mail Stack** | push to `main` touching `deploy/mail/**`, or manual | deploys the single long-lived `brockcsc-mail` Stack                                            |
-| `.github/workflows/cleanup.yml` — **Preview Cleanup**       | branch deleted                                      | deletes that branch's Komodo Stack and drops its `preview_*` schema                            |
+| Workflow                                                | Trigger                                       | What it does                                                                       |
+| ------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `.github/workflows/ci.yml` — **Continuous Integration** | every pull request, push to `main`, tags `v*` | lint + typecheck + `format:check`, `npm audit`, dependency review — the merge gate |
+| `.github/workflows/deploy.yml` — **Build & Deploy**     | push to any branch, tags `v*`                 | builds, pushes and scans the image; deploys `main` to uat and `v*` tags to prod    |
 
 The image scan does not gate the deploy: a CVE published against the base image overnight should
 shout, not stand between you and a hotfix. Findings land in the repository's Security tab.
 
-`komodo/deploy-context.mjs` reads `GITHUB_REF` and prints the Stack's whole `KEY=VALUE` environment
-block. Secrets are never in it — they are `[[BROCKCSC_NAME]]` placeholders Komodo resolves from its
-own Variables.
+uat and production run on the k3s platform as apps `tor/brockcsc/website-uat` and
+`tor/brockcsc/website`, whose spec, env and sealed secrets live in `AlaqmarG/platform`
+(`apps/tor/brockcsc/website-uat`, `apps/tor/brockcsc/website`). The `Portal Deploy` job sends the
+new image digest to the platform portal with the job's GitHub OIDC token. The portal's policy
+accepts `refs/heads/main` in environment `uat` for `website-uat`, and a `v*` tag in environment
+`production` (required reviewers) for `website`, from this repository only.
 
-uat and production are not Komodo Stacks: they run on the k3s platform as apps
-`tor/brockcsc/website-uat` and `tor/brockcsc/website`, whose spec, env and sealed secrets live in
-`AlaqmarG/platform` (`apps/tor/brockcsc/website-uat`, `apps/tor/brockcsc/website`). The
-`Portal Deploy` job sends the new image digest to the platform portal with the job's GitHub OIDC
-token. The portal's policy accepts `refs/heads/main` in environment `uat` for `website-uat`, and a
-`v*` tag in environment `production` (required reviewers) for `website`, from this repository only.
-A new uat or prod env var or secret goes into that app spec, not `deploy-context.mjs`. The Komodo
-Stack `brockcsc-prod` is stopped and kept only as a rollback.
+| Ref              | App               | Schema | Where                     |
+| ---------------- | ----------------- | ------ | ------------------------- |
+| a `v*` tag       | k3s `website`     | `prod` | brockcsc.ca               |
+| `main`           | k3s `website-uat` | `uat`  | an internal host          |
+| any other branch | none              | —      | image build and scan only |
 
-| Ref              | Stack                | Schema           | Where                       |
-| ---------------- | -------------------- | ---------------- | --------------------------- |
-| a `v*` tag       | k3s `website`        | `prod`           | brockcsc.ca                 |
-| `main`           | k3s `website-uat`    | `uat`            | an internal host            |
-| any other branch | `brockcsc-pr-<slug>` | `preview_<slug>` | an internal per-branch host |
-
-Preview and uat sit off `brockcsc.ca` on purpose: their databases are copies of prod, so they should
-not be discoverable. `komodo/actions/preview-sweep.ts` — a Komodo Action registered by the
-`ensure-action` step and run daily at 09:00 — tears down preview stacks and schemas whose branch has
-been gone three days, catching whatever `cleanup.yml` missed.
+uat sits off `brockcsc.ca` on purpose: its database is a copy of prod, so it should not be
+discoverable. There are no per-branch previews.
 
 ## Adding an environment variable
 
-Add it in **all four** places or deploys break:
-
 1. `.env.example`
 2. `.env.local.example` — if it is needed locally
-3. `deploy/docker-compose.yml`
-4. `komodo/deploy-context.mjs` — secrets as `[[BROCKCSC_NAME]]` placeholders
-
-A secret also needs a GitHub secret, a `sync_var` line in `deploy.yml`, and the Komodo Variable.
-Those four places cover local dev and previews. uat and production read theirs from the app specs in
-`AlaqmarG/platform` (`apps/tor/brockcsc/website-uat/app.yaml`, `apps/tor/brockcsc/website/app.yaml`).
+3. The app specs in `AlaqmarG/platform` (`apps/tor/brockcsc/website-uat/app.yaml`,
+   `apps/tor/brockcsc/website/app.yaml`): `env` for plain values, `spec.secrets` plus the portal's
+   secrets API for secrets.
 
 ## Conventions and checks
 
@@ -312,10 +292,8 @@ not the fault of whichever PR is open when it lands.
 
 ## Opening a pull request
 
-Push a branch — it gets its own preview environment and `preview_<slug>` schema automatically, and
-the environment URL appears on the workflow run. Fill in `.github/pull_request_template.md`:
-a short description and screenshots of the change working on the preview. Note it in
-the description if it needs a role or env var that does not exist yet.
+Push a branch and open a pull request. Fill in `.github/pull_request_template.md`: a short
+description and screenshots of the change working locally. Note it in the description if it needs a
+role or env var that does not exist yet.
 
-Deleting the branch tears the preview down. Merging to `main` deploys to uat; tagging deploys to
-production.
+Merging to `main` deploys to uat; tagging deploys to production.

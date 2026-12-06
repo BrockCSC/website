@@ -136,6 +136,6 @@ Licensed under the [MIT Licence](LICENSE).
 
 <br />
 
-<sub>Built by students, for students · Self-hosted and deployed with Komodo</sub>
+<sub>Built by students, for students · Self-hosted on k3s</sub>
 
 </div>
