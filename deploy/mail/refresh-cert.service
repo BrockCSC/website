@@ -9,7 +9,6 @@
 #
 # Check it: systemctl list-timers refresh-cert.timer
 #           sudo systemctl start refresh-cert.service && journalctl -u refresh-cert.service
-# Adjust the ExecStart path if drop-db.sh lives somewhere else on the host.
 
 [Unit]
 Description=Copy the Traefik wildcard certificate into Stalwart

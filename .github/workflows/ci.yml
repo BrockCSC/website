@@ -81,7 +81,7 @@ jobs:
         run: zizmor --persona=regular --offline --format plain .github/workflows/
 
   shell-checks:
-    name: ShellCheck and Bats Tests
+    name: ShellCheck
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -89,7 +89,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install Bats
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bats
       - run: test/shell/shellcheck.sh
-      - run: test/shell/bats.sh

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 770" width="880" height="770" role="img" aria-label="Repository structure: app with public routes, admin portal and API handlers; components; lib with auth, db, events, execs and mail; plus drizzle, deploy, komodo, scripts, data, GitHub workflows and middleware">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 770" width="880" height="770" role="img" aria-label="Repository structure: app with public routes, admin portal and API handlers; components; lib with auth, db, events, execs and mail; plus drizzle, deploy, test, scripts, data, GitHub workflows and middleware">
   <title>Repository structure</title>
 
   <style>
@@ -109,11 +109,11 @@
 
   <rect x="36" y="601" width="14" height="11" rx="2" fill="#101012" />
   <text class="n" x="56" y="611">deploy/</text>
-  <text class="d" x="420" y="611">compose files: prod app, dev Postgres, the mail stack</text>
+  <text class="d" x="420" y="611">dev Postgres compose, Stalwart settings and mail scripts</text>
 
   <rect x="36" y="626" width="14" height="11" rx="2" fill="#101012" />
-  <text class="n" x="56" y="636">komodo/</text>
-  <text class="d" x="420" y="636">deploy-context.mjs and the scheduled preview-sweep Action</text>
+  <text class="n" x="56" y="636">test/shell/</text>
+  <text class="d" x="420" y="636">shellcheck over the shell scripts</text>
 
   <rect x="36" y="651" width="14" height="11" rx="2" fill="#101012" />
   <text class="n" x="56" y="661">scripts/</text>
@@ -121,7 +121,7 @@
 
   <rect x="36" y="676" width="14" height="11" rx="2" fill="#101012" />
   <text class="n" x="56" y="686">.github/workflows/</text>
-  <text class="d" x="420" y="686">Build &amp; Deploy · Deploy Mail · Cleanup</text>
+  <text class="d" x="420" y="686">CI · Build &amp; Deploy</text>
 
   <rect x="36" y="701" width="10" height="12" rx="2" fill="#c9c2bb" />
   <text class="n" x="56" y="711">middleware.ts</text>
