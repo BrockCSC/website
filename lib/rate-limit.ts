@@ -4,14 +4,25 @@ import { NextResponse, type NextRequest } from "next/server";
 const windows = new Map<string, { count: number; resetAt: number }>();
 const MAX_WINDOWS = 10_000;
 
-/** Last hop only: earlier entries are client-supplied. */
+/**
+ * Each proxy appends the address it got the request from, so entries before
+ * the edge's are client-supplied. TRUSTED_PROXY_HOPS counts the proxies
+ * between the edge and the app (0: the edge talks to the app directly).
+ */
+const hops = Number(process.env.TRUSTED_PROXY_HOPS ?? 0);
+const TRUSTED_PROXY_HOPS = Number.isInteger(hops) && hops > 0 ? hops : 0;
+
 export const clientIp = (req: NextRequest): string => {
   const chain = req.headers
     .get("x-forwarded-for")
     ?.split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
-  return chain?.at(-1) ?? req.headers.get("x-real-ip") ?? "unknown";
+  return (
+    chain?.at(-1 - TRUSTED_PROXY_HOPS) ??
+    req.headers.get("x-real-ip") ??
+    "unknown"
+  );
 };
 
 /** Counts per caller IP unless `identity` names something else to count by. */

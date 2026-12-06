@@ -22,6 +22,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -32,7 +34,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/arm64
@@ -109,9 +112,44 @@ jobs:
             echo "url=https://$SLUG.$VPS_HOST" >> "$GITHUB_OUTPUT"
           fi
 
+  # uat runs on the k3s platform: the portal (AlaqmarG/platform policy/policy.yaml) lets this
+  # repository's main branch, in environment uat, change the image of tor/brockcsc/website-uat.
+  deploy-uat:
+    name: Portal Deploy (uat)
+    needs: [build-image, resolve-target]
+    if: needs.resolve-target.outputs.env_name == 'uat'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    environment:
+      name: uat
+      url: ${{ needs.resolve-target.outputs.url }}
+    steps:
+      - name: Deploy Through the Portal
+        env:
+          IMAGE: ${{ env.IMAGE }}@${{ needs.build-image.outputs.digest }}
+          KEY: gh-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=plat" | jq -r .value)
+          echo "::add-mask::$token"
+          body=$(jq -nc --arg image "$IMAGE" '{image: $image}')
+          # Both nodes run the portal; git is its state, so either one deploys.
+          for base in https://40.233.88.57 https://141.145.149.149; do
+            code=$(curl -s -o resp.json -w '%{http_code}' -m 30 -X POST \
+              "$base/v1/apps/tor/brockcsc/website-uat/deploy" \
+              -H "Authorization: Bearer $token" -H "Idempotency-Key: $KEY" \
+              -H 'Content-Type: application/json' -d "$body") || code=000
+            echo "$base -> HTTP $code"; cat resp.json 2>/dev/null || true; echo
+            case $code in 2*) exit 0;; 000|502|503|504) continue;; *) exit 1;; esac
+          done
+          exit 1
+
   deploy-stack:
     name: Komodo Stack Deploy
     needs: [build-image, resolve-target]
+    if: needs.resolve-target.outputs.env_name != 'uat'
     runs-on: ubuntu-latest
     permissions:
       contents: read

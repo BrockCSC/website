@@ -149,6 +149,7 @@ Documented in `.env.example` (production shape) and `.env.local.example` (the lo
 | `ADMIN_SUBDOMAIN` / `PUBLIC_SUBDOMAIN` | prod only   | unset                          | Enables the middleware host split                                                                                               |
 | `UPLOAD_DIR`                           | prod only   | —                              | `/data/uploads` in the container, on the `brockcsc-uploads` volume                                                              |
 | `DOCUMENTS_DIR`                        | prod only   | `/data/documents`              | Bank/legal document library storage, never the `UPLOAD_DIR` volume; a fresh, per-Stack volume — see `deploy/docker-compose.yml` |
+| `TRUSTED_PROXY_HOPS`                   | no          | `0`                            | Proxies between the edge and the app, so the rate limiter keys on the client's `X-Forwarded-For` entry. `1` on k3s              |
 | `PORT`                                 | no          | `3000`                         | Set by the Dockerfile                                                                                                           |
 
 `MAIL_DAILY_LIMIT`, `MAIL_SITE_URL` and `ADMIN_MAIL_GROUP` are read by the code
@@ -243,12 +244,12 @@ production for them.
 
 <img src="public/readme/arch-deploy.svg" alt="Deploy pipeline: a push or tag builds the image on GitHub Actions and pushes it to GHCR; deploy-context reads the ref; the job waits on its GitHub Environment before Komodo pulls the image and deploys the Stack. A tag lands on production, main on uat, any other branch on its own preview" width="850" />
 
-| Workflow                                                    | Trigger                                             | What it does                                                                                           |
-| ----------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `.github/workflows/ci.yml` — **Continuous Integration**     | every pull request, push to `main`, tags `v*`       | lint + typecheck + `format:check`, `npm audit`, dependency review — the merge gate                     |
-| `.github/workflows/deploy.yml` — **Build & Deploy**         | push to any branch, tags `v*`                       | builds and pushes the image, scans it with Trivy, syncs secrets into Komodo Variables, deploys a Stack |
-| `.github/workflows/deploy-mail.yml` — **Deploy Mail Stack** | push to `main` touching `deploy/mail/**`, or manual | deploys the single long-lived `brockcsc-mail` Stack                                                    |
-| `.github/workflows/cleanup.yml` — **Preview Cleanup**       | branch deleted                                      | deletes that branch's Komodo Stack and drops its `preview_*` schema                                    |
+| Workflow                                                    | Trigger                                             | What it does                                                                                      |
+| ----------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `.github/workflows/ci.yml` — **Continuous Integration**     | every pull request, push to `main`, tags `v*`       | lint + typecheck + `format:check`, `npm audit`, dependency review — the merge gate                |
+| `.github/workflows/deploy.yml` — **Build & Deploy**         | push to any branch, tags `v*`                       | builds, pushes and scans the image; deploys a Komodo Stack, or the k3s app via the portal for uat |
+| `.github/workflows/deploy-mail.yml` — **Deploy Mail Stack** | push to `main` touching `deploy/mail/**`, or manual | deploys the single long-lived `brockcsc-mail` Stack                                               |
+| `.github/workflows/cleanup.yml` — **Preview Cleanup**       | branch deleted                                      | deletes that branch's Komodo Stack and drops its `preview_*` schema                               |
 
 The image scan does not gate the deploy: a CVE published against the base image overnight should
 shout, not stand between you and a hotfix. Findings land in the repository's Security tab.
@@ -257,10 +258,16 @@ shout, not stand between you and a hotfix. Findings land in the repository's Sec
 block. Secrets are never in it — they are `[[BROCKCSC_NAME]]` placeholders Komodo resolves from its
 own Variables.
 
+uat is not a Komodo Stack: it runs on the k3s platform as app `tor/brockcsc/website-uat`, whose
+spec, env and sealed secrets live in `AlaqmarG/platform` (`apps/tor/brockcsc/website-uat`). On `main`,
+the `Portal Deploy (uat)` job sends the new image digest to the platform portal with the job's GitHub
+OIDC token; the portal's policy accepts only this repository, `refs/heads/main` and environment `uat`.
+A new uat env var or secret goes into that app spec, not `deploy-context.mjs`.
+
 | Ref              | Stack                | Schema           | Where                       |
 | ---------------- | -------------------- | ---------------- | --------------------------- |
 | a tag            | `brockcsc-prod`      | `prod`           | brockcsc.ca                 |
-| `main`           | `brockcsc-uat`       | `uat`            | an internal host            |
+| `main`           | k3s `website-uat`    | `uat`            | an internal host            |
 | any other branch | `brockcsc-pr-<slug>` | `preview_<slug>` | an internal per-branch host |
 
 Preview and uat sit off `brockcsc.ca` on purpose: their databases are copies of prod, so they should
