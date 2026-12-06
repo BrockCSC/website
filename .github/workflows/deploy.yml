@@ -112,22 +112,24 @@ jobs:
             echo "url=https://$SLUG.$VPS_HOST" >> "$GITHUB_OUTPUT"
           fi
 
-  # uat runs on the k3s platform: the portal (AlaqmarG/platform policy/policy.yaml) lets this
-  # repository's main branch, in environment uat, change the image of tor/brockcsc/website-uat.
-  deploy-uat:
-    name: Portal Deploy (uat)
+  # uat and production run on the k3s platform. The portal (AlaqmarG/platform policy/policy.yaml)
+  # lets this repository change one image each: main in environment uat -> tor/brockcsc/website-uat,
+  # a v* tag in environment production -> tor/brockcsc/website. Previews stay on Komodo.
+  deploy-portal:
+    name: Portal Deploy (${{ needs.resolve-target.outputs.env_name }})
     needs: [build-image, resolve-target]
-    if: needs.resolve-target.outputs.env_name == 'uat'
+    if: needs.resolve-target.outputs.env_name == 'uat' || needs.resolve-target.outputs.env_name == 'production'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
     environment:
-      name: uat
+      name: ${{ needs.resolve-target.outputs.env_name }}
       url: ${{ needs.resolve-target.outputs.url }}
     steps:
       - name: Deploy Through the Portal
         env:
           IMAGE: ${{ env.IMAGE }}@${{ needs.build-image.outputs.digest }}
+          APP: ${{ needs.resolve-target.outputs.env_name == 'production' && 'website' || 'website-uat' }}
           KEY: gh-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
@@ -138,7 +140,7 @@ jobs:
           # Both nodes run the portal; git is its state, so either one deploys.
           for base in https://40.233.88.57 https://141.145.149.149; do
             code=$(curl -s -o resp.json -w '%{http_code}' -m 30 -X POST \
-              "$base/v1/apps/tor/brockcsc/website-uat/deploy" \
+              "$base/v1/apps/tor/brockcsc/$APP/deploy" \
               -H "Authorization: Bearer $token" -H "Idempotency-Key: $KEY" \
               -H 'Content-Type: application/json' -d "$body") || code=000
             echo "$base -> HTTP $code"; cat resp.json 2>/dev/null || true; echo
@@ -149,7 +151,7 @@ jobs:
   deploy-stack:
     name: Komodo Stack Deploy
     needs: [build-image, resolve-target]
-    if: needs.resolve-target.outputs.env_name != 'uat'
+    if: needs.resolve-target.outputs.env_name == 'dev'
     runs-on: ubuntu-latest
     permissions:
       contents: read
